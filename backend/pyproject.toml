@@ -82,6 +82,11 @@ dev = [
     # the dev group so the terminal workbench can be run and tested locally / in CI.
     "textual>=0.80",
 ]
+researchflow-embedding = [
+    "safetensors==0.7.0",
+    "torch==2.7.1",
+    "transformers==4.57.6",
+]
 
 [tool.pytest.ini_options]
 markers = [
@@ -118,3 +123,11 @@ members = ["packages/harness", "packages/extension-api"]
 [tool.uv.sources]
 deerflow-harness = { workspace = true }
 deerflow-extension-api = { workspace = true }
+
+# Proposal only: route torch to its official CUDA wheel index.
+torch = { index = "pytorch-cu128" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true

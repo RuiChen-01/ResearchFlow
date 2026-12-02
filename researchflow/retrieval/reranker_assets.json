@@ -1,0 +1,38 @@
+[
+  {
+    "name": "config.json",
+    "bytes": 795,
+    "sha256": null,
+    "git_blob": "9f62673cb00ec41dcec8947b9ed16f6f2eb23ba2"
+  },
+  {
+    "name": "model.safetensors",
+    "bytes": 2271071852,
+    "sha256": "d9e3e081faff1eefb84019509b2f5558fd74c1a05a2c7db22f74174fcedb5286",
+    "git_blob": "773a0a7d7cc8a010835938a3a82a87eac8b21909"
+  },
+  {
+    "name": "sentencepiece.bpe.model",
+    "bytes": 5069051,
+    "sha256": "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865",
+    "git_blob": "7a3f40a75f870bc1f21700cd414dc2acc431583c"
+  },
+  {
+    "name": "special_tokens_map.json",
+    "bytes": 964,
+    "sha256": null,
+    "git_blob": "b1879d702821e753ffe4245048eee415d54a9385"
+  },
+  {
+    "name": "tokenizer.json",
+    "bytes": 17098273,
+    "sha256": "69564b696052886ed0ac63fa393e928384e0f8caada38c1f4864a9bfbf379c15",
+    "git_blob": "1c98a28b19c084901b2622d8e8b15e85eed13bff"
+  },
+  {
+    "name": "tokenizer_config.json",
+    "bytes": 1173,
+    "sha256": null,
+    "git_blob": "328a00a9a560aadcf2a3064f917517359eb3cc26"
+  }
+]

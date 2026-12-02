@@ -1,186 +1,87 @@
-English | [中文](README_zh.md) | [日本語](README_ja.md) | [Français](README_fr.md) | [Русский](README_ru.md) | [Português](README_pt.md) | [한국어](README_ko.md)
+# ResearchFlow：基于 DeerFlow 的多智能体科研文献分析平台
 
-[![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)](backend/pyproject.toml)
-[![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)](Makefile)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+ResearchFlow 是在 [DeerFlow](https://github.com/bytedance/deer-flow) 上扩展的科研文献研究原型，重点探索学术元数据检索、本地 PDF 知识库、持久化向量检索、RAG 引用定位和专业子 Agent 协作。项目沿用 DeerFlow 的 Gateway、Agent Runtime、MCP、Skill 与原有前端，并把领域逻辑放在独立的 `researchflow/` 扩展目录中。
 
-<a href="https://trendshift.io/repositories/14699" target="_blank"><img src="https://trendshift.io/api/badge/repositories/14699" alt="bytedance%2Fdeer-flow | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
-> On February 28th, 2026, DeerFlow claimed the 🏆 #1 spot on GitHub Trending following the launch of version 2. Thanks a million to our incredible community — you made this happen! 💪🔥
+> **项目状态：开发中。** PDF 解析、Qdrant 持久化、BGE 向量化、Dense/BM25/RRF/Rerank 检索和原生 SDK 子 Agent 能力已有实现与局部验证。当前 6.11 单/多 Agent 评测仍在进行：最近一次 C01 冒烟中，单 Agent 结构化回答通过；多 Agent 子报告被校验器拒绝后诚实降级。正式六题对照、人工答案/检索评阅及原 UI 综合验收尚未完成。不要把本仓库描述为已经通过完整 MVP 验收。
 
-DeerFlow (**D**eep **E**xploration and **E**fficient **R**esearch **Flow**) is an open-source **super agent harness** that orchestrates **sub-agents**, **memory**, and **sandboxes** to do almost anything — powered by **extensible skills**.
+## 功能
 
-https://github.com/user-attachments/assets/a8bcadc4-e040-4cf2-8fda-dd768b999c18
+- Academic MCP：异步 arXiv 元数据查询、有限重试、并发控制、TTL 缓存和保守去重。
+- 科研 Skill 与引用检查：提供研究流程、报告模板和基于检索证据的结构/字段核对。
+- PDF 与 RAG：按物理页提取和分块，通过真实 Embedding 写入 Qdrant；检索路径包括 Dense、BM25、RRF 融合及重排，并返回可定位的正文片段。
+- 多 Agent：复用 DeerFlow 原生 Lead 与 task 子 Agent 机制，划分文献元数据和全文证据职责，核验回传报告与引用结构。
+- 评测：记录固定语料、查询、运行状态、工具调用、用量和耗时；缺失人工标签的质量指标保持未评，不伪造质量结论。
 
-> [!NOTE]
-> **DeerFlow 2.0 is a ground-up rewrite.** It shares no code with v1. If you're looking for the original Deep Research framework, it's maintained on the [`1.x` branch](https://github.com/bytedance/deer-flow/tree/main-1.x) — contributions there are still welcome. Active development has moved to 2.0.
-
-## Official Website
-
-Learn more and see **real demos** on our [**official website**](https://deerflow.tech).
-The landing-page case studies open as allowlisted, read-only showcases without requiring a sign-in.
-
-## Sister Projects
-
-<img width="446" height="280" alt="image" align="middle" src="https://github.com/user-attachments/assets/077edef4-d560-41af-bb0d-d0a5f14fcc20" />
-
-- [**LLM Space**](https://github.com/deer-flow/llm-space) - Meet our secret weapon behind DeerFlow — one desktop tool to prototype agent ideas, inspect each harness step, replay failures, and benchmark performance.
-
-## Coding Plan from ByteDance Volcengine
-
-- We strongly recommend using Doubao-Seed-2.0-Code, DeepSeek v3.2 and Kimi 2.5 to run DeerFlow
-- [Learn more](https://www.byteplus.com/en/activity/codingplan?utm_campaign=deer_flow&utm_content=deer_flow&utm_medium=devrel&utm_source=OWO&utm_term=deer_flow)
-- [中国大陆地区的开发者请点击这里](https://www.volcengine.com/activity/codingplan?utm_campaign=deer_flow&utm_content=deer_flow&utm_medium=devrel&utm_source=OWO&utm_term=deer_flow)
-
-## InfoQuest
-
-DeerFlow has newly integrated the intelligent search and crawling toolset independently developed by BytePlus — [InfoQuest (supports free online experience)](https://docs.byteplus.com/en/docs/InfoQuest/What_is_Info_Quest)
-
-<a href="https://docs.byteplus.com/en/docs/InfoQuest/What_is_Info_Quest" target="_blank">
-  <img
-    src="https://sf16-sg.tiktokcdn.com/obj/eden-sg/hubseh7bsbps/20251208-160108.png"   alt="InfoQuest_banner"
-  />
-</a>
-
----
-
-## One-Line Agent Setup
-
-If you use Claude Code, Codex, Cursor, Windsurf, or another coding agent, you can hand it the setup instructions in one sentence:
+## 架构与目录
 
 ```text
-Help me clone DeerFlow if needed, then bootstrap it for local development by following https://raw.githubusercontent.com/bytedance/deer-flow/main/Install.md
+DeerFlow Gateway / Agent Runtime
+  ├── Academic MCP ── arXiv 元数据
+  ├── ResearchFlow Skill
+  └── ResearchFlow 子 Agent
+        ├── 文献题录工具
+        └── PDF MCP ── BGE Embedding ── Qdrant
+                         └── Dense / BM25 / RRF / Rerank
+
+researchflow/       领域代码、检索与离线测试
+skills/public/      ResearchFlow 科研 Skill
+docs/guide/         按主题整理的设计和使用说明
 ```
 
-That prompt is intended for coding agents. It tells the agent to clone the repo if needed, choose Docker when available, and stop with the exact next command plus any missing config the user still needs to provide.
+## 技术栈与依赖
 
-## Quick Start
+- DeerFlow 2.x、Python 3.12+、uv、LangGraph/LangChain、FastMCP。
+- 原有 Web 前端使用 Node.js 22+ 与 pnpm。
+- PDF 解析及文本分块复用仓库依赖；向量存储使用 Qdrant，Embedding 使用本地 BGE-M3。重排器资源由代码中的固定资产清单管理。
+- Python 依赖及锁定版本见 `backend/pyproject.toml` 和 `backend/uv.lock`。首次准备环境应遵循 DeerFlow 上游 `Install.md` 与主 README；不要为了 ResearchFlow 擅自重建整套上游环境。
 
-```bash
-git clone https://github.com/bytedance/deer-flow.git
-cd deer-flow
-make setup          # interactive wizard: writes config.yaml and .env (about 2 minutes)
-```
+## 配置
 
-Then start DeerFlow with Docker (recommended) or run it locally:
+1. 按上游说明准备运行环境，并从模板创建本机配置：根目录 `config.example.yaml`、`.env.example` 和 `extensions_config.example.json`。
+2. 模型 API 密钥仅通过本机环境变量或被忽略的 `.env` 配置；不要将真实密钥写入 YAML、JSON、Skill、命令历史或 Git。模型提供商、模型名及变量名以本地 DeerFlow 配置模板为准。
+3. 学术 MCP 示例位于 `researchflow/config/academic.windows.example.json`，默认禁用，需按本机 Python 路径调整后再启用。
+4. 本地 Qdrant 示例位于 `researchflow/compose.qdrant.yaml`，仅绑定回环地址 `127.0.0.1:6333`。启动向量功能前需准备 Qdrant 与 BGE 模型文件；PDF、向量库数据和模型缓存应存放在本地数据目录，不提交仓库。
 
-```bash
-# Docker
-make docker-init    # pull the sandbox image (once, or when the image updates)
-make docker-start   # start services
-```
+## 启动
 
-```bash
-# Local development
-make check          # verifies Node.js 22+, pnpm, uv, nginx
+先按 DeerFlow 上游文档安装依赖、准备本地配置，再从仓库根目录启动原有应用：
+
+```powershell
 make install
 make dev
 ```
 
-The local commands use the pnpm version pinned in `frontend/package.json`. If a
-different global pnpm is on `PATH`, they use Corepack when available; otherwise
-they report the version mismatch before installing frontend dependencies.
+上游统一入口及 Docker 启动方法以 `README.md`、`Install.md` 和根目录 `Makefile` 为准。ResearchFlow 独立 Academic MCP 可按示例配置后使用：
 
-Run `make doctor` after setting model credentials. It reports obvious placeholder
-API keys as incomplete configuration; replace them with real keys before testing
-model calls.
+```powershell
+uv run --no-sync --project backend python -m researchflow.server
+```
 
-Open http://localhost:2026.
+本地模型目录和语料目录可通过 `RESEARCHFLOW_BGE_MODEL_DIR`、`RESEARCHFLOW_RERANKER_MODEL_DIR`、`RESEARCHFLOW_DATA_DIR` 指定。默认位于用户缓存/数据目录；GPU模型依赖通过 `researchflow-embedding` 可选依赖组安装，当前锁定 PyTorch CUDA 12.8 wheel index，CPU 或其他CUDA版本环境需按设备选择适配安装来源。
 
-- All configuration options, providers and manual setup: [Configuration](docs/guide/configuration.md)
-- Docker details, sizing, upgrades, startup modes and production deployment: [Running the Application](docs/guide/deployment.md)
-- Running on a server or exposing it beyond localhost: read the [Security Notice](docs/guide/security.md) first
+Qdrant 可使用仓库 Compose 文件启动：
 
-## From Deep Research to Super Agent Harness
+```powershell
+docker compose -f researchflow/compose.qdrant.yaml up -d
+```
 
-DeerFlow started as a Deep Research framework — and the community ran with it. Since launch, developers have pushed it far beyond research: building data pipelines, generating slide decks, spinning up dashboards, automating content workflows. Things we never anticipated.
+ResearchFlow RAG/MCP 与评测目前有独立入口；它们尚未全部接入 DeerFlow 默认 Gateway/UI 配置。具体初始化语料、运行评测和已知限制请查看 `docs/guide/`。不要将上述命令视为完整原 UI 多 Agent 演示已经通过。
 
-That told us something important: DeerFlow wasn't just a research tool. It was a **harness** — a runtime that gives agents the infrastructure to actually get work done.
+## 测试
 
-So we rebuilt it from scratch.
+ResearchFlow 离线测试示例：
 
-DeerFlow 2.0 is no longer a framework you wire together. It's a super agent harness — batteries included, fully extensible. Built on LangGraph and LangChain, it ships with everything an agent needs out of the box: a filesystem, memory, skills, sandbox-aware execution, and the ability to plan and spawn sub-agents for complex, multi-step tasks.
+```powershell
+uv run --no-sync --project backend python -m pytest researchflow/tests -q
+```
 
-Use it as-is. Or tear it apart and make it yours.
+真实模型、外部学术 API、Qdrant 集成和人工评阅结果属于不同验证范围；运行某一测试套件不等于这些验收均已完成。执行结果与当前进度保存在本地开发记录中，发布版本应只附可公开且已审核的摘要。
 
-## Guides
+## 上游、许可证与引用
 
-Each guide is the full reference for its topic. Open the one you need.
+本项目是 DeerFlow 的二次开发。根目录 `LICENSE` 保留上游 MIT 许可证及原作者版权声明；再分发时须一并保留许可证文本与版权/许可声明。ResearchFlow 新增代码同样随该仓库许可证分发，第三方模型、论文 PDF、模型权重及扩展资源各自的许可证仍需单独遵循。上游项目、商标和代码贡献归属不因本项目改名而改变。
 
-| Topic | Guide |
-| --- | --- |
-| Models, providers, `config.yaml`, environment variables | [Configuration](docs/guide/configuration.md) |
-| DeepSeek web search, thinking mode and citation excerpts | [DeepSeek Web Search](backend/docs/CONFIGURATION.md#deepseek-web-search) |
-| Docker, local development, upgrades, production deployment | [Running the Application](docs/guide/deployment.md) |
-| Sandbox modes, file system, uploads and outputs | [Sandbox](docs/guide/sandbox.md) |
-| boxd machines, bounded output copies and cleanup retries | [boxd sandbox provider](backend/packages/harness/deerflow/community/boxd_sandbox/README.md) |
-| Skills, built-in tools, script workflows, Claude Code integration | [Skills & Tools](docs/guide/skills-and-tools.md) |
-| MCP servers | [MCP Server](docs/guide/mcp.md) |
-| Sub-agents, task delegation and optional SQLite checkpoint history | [Sub-Agents](docs/guide/subagents.md), [Tool restrictions](docs/guide/subagents.md#tool-restrictions) |
-| Long-term memory | [Long-Term Memory](docs/guide/memory.md) |
-| Session goals, context compaction, task notes, evidence-based decisions | [Context, Goals and Agent Decisions](docs/guide/context.md) |
-| Private knowledge retrieval (RAGFlow) | [Private Knowledge Retrieval](docs/guide/knowledge-retrieval.md) |
-| Agentic browser control | [Agentic Browser Control](docs/guide/browser-control.md) |
-| Projects, instructions, document shelf | [Projects](docs/guide/projects.md) |
-| Scheduled tasks | [Scheduled Tasks](docs/guide/scheduled-tasks.md) |
-| Feishu, Slack, Telegram, Discord, DingTalk and other IM channels | [IM Channels](docs/guide/im-channels.md) |
-| File attachments, downloads and Office previews | [File Previews](docs/guide/file-previews.md) |
-| Token usage dashboard, workspace, chat archive | [Workspace UI](docs/guide/workspace.md) |
-| Terminal workbench | [Terminal Workbench (TUI)](docs/guide/tui.md) |
-| Personal access tokens, stream actions, embedded Python client | [API Access and Python Client](docs/guide/api-and-client.md) |
-| Trace correlation, LangSmith, Langfuse, Monocle | [Tracing and Observability](docs/guide/observability.md) |
-| Deployment risks, admin model, security recommendations | [Security Notice](docs/guide/security.md) |
+- 上游项目：[bytedance/deer-flow](https://github.com/bytedance/deer-flow)
+- 上游文档：[README](README.md)、[安装指南](Install.md)、[许可证](LICENSE)
 
-## Recommended Models
-
-DeerFlow is model-agnostic — it works with any LLM that implements the OpenAI-compatible API. That said, it performs best with models that support:
-
-- **Long context windows** (100k+ tokens) for deep research and multi-step tasks
-- **Reasoning capabilities** for adaptive planning and complex decomposition
-- **Multimodal inputs** for image understanding and video comprehension
-- **Strong tool-use** for reliable function calling and structured outputs
-
-## More Documentation
-
-- [Install.md](Install.md) - Setup instructions written for coding agents
-- [Configuration Reference](backend/docs/CONFIGURATION.md) - Every `config.yaml` option
-- [Backend Architecture](backend/README.md) - Backend architecture and API reference
-- [Conversation Sharing](docs/guide/sharing.md) - Expiring read-only snapshots, artifact previews and workspace copies
-- [Architecture Overview](docs/ARCHITECTURE.md) - How the services fit together
-- [Contributing Guide](CONTRIBUTING.md) - Development environment, workflow and tests
-- [Changelog](CHANGELOG.md) - Release notes
-
-## ⚠️ Security Notice
-
-DeerFlow can execute commands and read and write files. It is designed to run in a local trusted environment, and a Gateway admin account is equivalent to code execution on the host. Before you deploy it on a server or expose it to a network, read the full [Security Notice](docs/guide/security.md) and [SECURITY.md](SECURITY.md).
-
-## Contributing
-
-We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, workflow, and guidelines.
-
-## License
-
-This project is open source and available under the [MIT License](LICENSE).
-
-## Acknowledgments
-
-DeerFlow is built upon the incredible work of the open-source community. We are deeply grateful to all the projects and contributors whose efforts have made DeerFlow possible. Truly, we stand on the shoulders of giants.
-
-We would like to extend our sincere appreciation to the following projects for their invaluable contributions:
-
-- **[LangChain](https://github.com/langchain-ai/langchain)**: Their exceptional framework powers our LLM interactions and chains, enabling seamless integration and functionality.
-- **[LangGraph](https://github.com/langchain-ai/langgraph)**: Their innovative approach to multi-agent orchestration has been instrumental in enabling DeerFlow's sophisticated workflows.
-
-These projects exemplify the transformative power of open-source collaboration, and we are proud to build upon their foundations.
-
-### Key Contributors
-
-A heartfelt thank you goes out to the core authors of `DeerFlow`, whose vision, passion, and dedication have brought this project to life:
-
-- **[Daniel Walnut](https://github.com/hetaoBackend/)**
-- **[Henry Li](https://github.com/magiccube/)**
-
-Your unwavering commitment and expertise have been the driving force behind DeerFlow's success. We are honored to have you at the helm of this journey.
-
-## Star History
-
-[![Star History Chart](https://star-history.dera.page/svg?repos=bytedance/deer-flow&type=Date)](https://star-history.dera.page/#bytedance/deer-flow&Date)
+公开发布前请再核对新增资源和第三方许可证。本仓库当前没有宣称 OpenAlex/GitHub 多源检索已实现，也没有宣称完整 MVP 验收通过。

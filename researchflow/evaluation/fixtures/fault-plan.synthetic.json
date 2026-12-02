@@ -1,0 +1,36 @@
+{
+  "fixture_kind": "synthetic_http_faults_not_paper_evidence",
+  "scenarios": [
+    {
+      "name": "429_then_success",
+      "responses": [
+        "429",
+        "200"
+      ],
+      "expected_attempts": 2,
+      "expected_error": null,
+      "expected_records": 1
+    },
+    {
+      "name": "503_then_success",
+      "responses": [
+        "503",
+        "200"
+      ],
+      "expected_attempts": 2,
+      "expected_error": null,
+      "expected_records": 1
+    },
+    {
+      "name": "timeout_exhaustion",
+      "responses": [
+        "timeout",
+        "timeout",
+        "timeout"
+      ],
+      "expected_attempts": 3,
+      "expected_error": "timeout",
+      "expected_records": null
+    }
+  ]
+}

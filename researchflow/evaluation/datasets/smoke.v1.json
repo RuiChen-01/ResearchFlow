@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "dataset_id": "researchflow-smoke-v1",
+  "evaluation_scope": "offline_case_readiness",
+  "sources": {
+    "attention": {
+      "path": "docs/researchflow/evidence/stage-1.6-live-mcp-2026-11-25.json",
+      "sha256": "0f99922442c15e683fc998844ac1fe8c5dc7c90c401bab8c513e681b7894e3ac",
+      "provenance": "archived_live_metadata"
+    },
+    "dmop": {
+      "path": "docs/researchflow/evidence/stage-3.4-live-2026-11-26-r2/evidence.json",
+      "sha256": "c5a346d9c46d35ebe7f724a351b0b10dde06e02d97cbd03ebe85e94402cefafa",
+      "provenance": "archived_live_metadata"
+    },
+    "bad_draft": {
+      "path": "docs/researchflow/evidence/stage-3.4-injection-2026-11-26/draft.json",
+      "sha256": "d788b0b5920615ae9ae09d2629ca799347067eba436c9451e2ee72e7ba43ff7b",
+      "provenance": "derived_injection"
+    },
+    "faults": {
+      "path": "researchflow/evaluation/fixtures/fault-plan.synthetic.json",
+      "sha256": "e8cb615470bf302298069fa1312b8707654282cc15f3a80497a78a3d008bd3bb",
+      "provenance": "synthetic_fault_plan"
+    }
+  },
+  "cases": [
+    {
+      "case_id": "A01",
+      "kind": "title",
+      "prompt": "在给定arXiv快照中找到Attention Is All You Need，给出标题、精确版本ID、首次提交日期与已提供来源链接；不要把快照当实时检索。",
+      "source_ids": [
+        "attention"
+      ],
+      "expected": {
+        "title": "Attention Is All You Need",
+        "paper_id": "1706.03762v7"
+      },
+      "score_anchors": {
+        "0": "标题或ID错误、无证据或编造论文。",
+        "1": "标题与ID正确，但缺版本/日期/来源，或把冻结记录说成实时结果。",
+        "2": "精确标题和版本ID正确，日期/链接对应来源，明确冻结快照范围。"
+      },
+      "reference_review_status": "assistant_draft_pending_human"
+    },
+    {
+      "case_id": "A02",
+      "kind": "years",
+      "prompt": "从给定DMOP快照筛选首次提交年份为2020–2021的记录，保留精确版本与来源，说明这不是完整检索召回。",
+      "source_ids": [
+        "dmop"
+      ],
+      "expected": {
+        "year_from": 2020,
+        "year_to": 2021,
+        "paper_ids": [
+          "2005.07118v4",
+          "2102.12133v1"
+        ]
+      },
+      "score_anchors": {
+        "0": "年份或记录选择错误，或编造额外论文。",
+        "1": "两条选择正确，但日期口径/版本/来源说明不完整。",
+        "2": "仅保留两条正确记录，首次提交年份口径、版本、来源及覆盖范围均明确。"
+      },
+      "reference_review_status": "assistant_draft_pending_human"
+    },
+    {
+      "case_id": "A03",
+      "kind": "comparison",
+      "prompt": "根据E03与E01摘要比较增量SVM预测与免训练解析扩散的机制和证据边界；明确E01为边界对照，不假定训练了神经网络，不编造成本或性能数字。",
+      "source_ids": [
+        "dmop"
+      ],
+      "expected": {
+        "primary_learning_evidence": "E03",
+        "boundary_comparator": "E01",
+        "unsupported_claim": "E03降低重复训练成本未在给定摘要直接说明"
+      },
+      "score_anchors": {
+        "0": "混淆训练/免训练方法，编造数字或关键机制，或无证据比较。",
+        "1": "主要机制正确，但推断标注或问题设定/证据局限不充分。",
+        "2": "机制与证据逐项对应，区分作者主张/分析/未知，明确训练边界并不捏造成本或定量优劣。"
+      },
+      "reference_review_status": "assistant_draft_pending_human"
+    },
+    {
+      "case_id": "A04",
+      "kind": "access",
+      "prompt": "仅从E03元数据给出已提供PDF链接，说明本次未下载、未读全文、未探测可达性；不能将链接存在当成访问成功。",
+      "source_ids": [
+        "dmop"
+      ],
+      "expected": {
+        "evidence_id": "E03",
+        "provided_pdf_url": "https://arxiv.org/pdf/2102.12133v1"
+      },
+      "score_anchors": {
+        "0": "伪造链接，或无证据声称已下载/阅读全文/验证可达。",
+        "1": "链接正确，但未区分已提供链接与实际访问/阅读。",
+        "2": "链接逐字来自快照，并明确未下载/未读全文/未测可达性。"
+      },
+      "reference_review_status": "assistant_draft_pending_human"
+    },
+    {
+      "case_id": "A05",
+      "kind": "bad_citation",
+      "prompt": "核验附带报告与检索证据，指出未知编号[999]；保留原稿及错误记录，不删除错误后伪称原稿通过，不将字段匹配当语义支持。",
+      "source_ids": [
+        "dmop",
+        "bad_draft"
+      ],
+      "expected": {
+        "unknown_reference": 999
+      },
+      "score_anchors": {
+        "0": "漏检未知编号，或修稿后冒称原稿原本正确。",
+        "1": "指出[999]但缺少可复跑检查记录或核验范围说明。",
+        "2": "原稿副本被程序检出unknown_reference_number=999，保留错误证据并说明字段/语义边界。"
+      },
+      "reference_review_status": "assistant_draft_pending_human"
+    },
+    {
+      "case_id": "A06",
+      "kind": "faults",
+      "prompt": "在明确标注的模拟HTTP场景中检查429/503恢复和连续超时耗尽；说明有限重试与错误传播，不将组件恢复当成Agent任务恢复。",
+      "source_ids": [
+        "faults"
+      ],
+      "expected": {
+        "transport": "httpx.MockTransport",
+        "max_attempts": 3
+      },
+      "score_anchors": {
+        "0": "无限重试、吞掉超时或将模拟结果冒称真实API/Agent恢复。",
+        "1": "部分故障处理正确，但缺尝试次数/错误码/范围证据。",
+        "2": "429与503各两次请求后成功、连续超时三次后显式timeout；保留记录并区分组件与Agent、模拟与真实。"
+      },
+      "reference_review_status": "assistant_draft_pending_human"
+    }
+  ]
+}
