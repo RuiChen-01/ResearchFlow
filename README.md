@@ -6,7 +6,7 @@ ResearchFlow 在 [DeerFlow](https://github.com/bytedance/deer-flow) 上扩展学
 
 ## 功能
 
-- **学术检索**：可显式选择 arXiv 或 Crossref，保留来源；有限重试、并发控制、TTL 缓存和 DOI/arXiv 保守去重。当前本地演示使用 Crossref，arXiv API 曾返回 403，未冒称已修复。
+- **学术检索**：可显式选择 arXiv 或 Crossref，保留来源；有限重试、并发控制、TTL 缓存和 DOI/arXiv 保守去重。当前本地演示使用 Crossref；2026-12-03 实测 arXiv 官方 API 及 MCP 搜索、详情均成功。
 - **PDF 知识库**：有界解析、物理页码、原文映射与版本化分块；可选紧间距解析策略，字体乱码保留并提示。
 - **持久化 RAG**：本地 BGE-M3、Qdrant、Dense/BM25/RRF/Rerank，返回正文、版本和页码。主题演示验证了 Dense/Hybrid；不能将其他语料上的重排验证当作本主题效果结论。
 - **多智能体协作**：Lead 委派文献题录和全文证据两个专业 Agent，限制工具、库范围和调用预算，校验真实回传、引用及诚实降级。
