@@ -127,6 +127,8 @@ def test_cli_safe_failure_and_no_sensitive_export(raw, tmp_path):
 
 def test_real_archived_run_projection_preserves_identity_and_uncertainty():
     base = ROOT / "docs/researchflow/evidence/stage-3.4-live-2026-11-26-r2"
+    if any(not (base / variant / "run.json").is_file() for variant in ("b0", "b1")):
+        pytest.skip("Requires unpublished historical run archives.")
     for variant in ["b0", "b1"]:
         raw = json.loads((base / variant / "run.json").read_text(encoding="utf-8"))
         record = project_run(raw, case_id="A03", variant=variant, repeat_index=0, commit=COMMIT)

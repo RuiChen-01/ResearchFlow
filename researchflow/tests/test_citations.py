@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from researchflow.research.citations import MAX_INPUT_BYTES, CitationCheckInput, load_citation_input, verify_citations
 
 ROOT = Path(__file__).resolve().parents[2]
-EXAMPLE = ROOT / "docs/researchflow/examples/citation-check.synthetic.json"
+EXAMPLE = ROOT / "researchflow/tests/fixtures/citation-check.synthetic.json"
 
 
 @pytest.fixture

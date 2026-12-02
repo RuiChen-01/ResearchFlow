@@ -62,12 +62,19 @@ async def default_tools() -> AsyncIterator[LibraryTools]:
     ):
         assert backend.profile is not None
         library = LocalLibrary(
-            data_root / "library", library_id
+            Path(
+                os.environ.get("RESEARCHFLOW_LIBRARY_ROOT", str(data_root / "library"))
+            ).expanduser(),
+            library_id,
         )
         index = VectorIndex(
             library,
             backend.profile,
-            data_root / "index-state",
+            Path(
+                os.environ.get(
+                    "RESEARCHFLOW_INDEX_ROOT", str(data_root / "index-state")
+                )
+            ).expanduser(),
             rest,
         )
         pipeline = EmbeddingPipeline(

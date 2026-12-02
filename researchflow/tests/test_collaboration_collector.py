@@ -101,6 +101,42 @@ def test_extensions_point_to_explicit_catalog_and_pdf_protocol(tmp_path):
     assert "api_key" not in json.dumps(ext)
 
 
+def test_comparison_child_prompts_state_exact_report_and_status_contract():
+    prompts = collector._comparison_role_prompts(
+        {"metadata": "fixed metadata query", "fulltext": "fixed PDF query"}
+    )
+    literature = prompts["literature"]
+    assert "恰好是一个JSON对象" in literature
+    assert "禁止Markdown代码围栏、前后说明、尾随文本" in literature
+    assert "claim_support_verified=false" in literature
+    assert "partial要求papers非空且reason为非空字符串" in literature
+
+    fulltext = prompts["fulltext"]
+    assert "answer.status只能是answered/insufficient_evidence" in fulltext
+    assert "partial要求answer.status=answered且reason为非空字符串" in fulltext
+    assert (
+        "insufficient_evidence要求answer.status=insufficient_evidence、claims=[]"
+        in fulltext
+    )
+    assert "claim_support_verified=false" in fulltext
+    assert "禁止Markdown代码围栏、前后说明、尾随文本" in fulltext
+
+
+def test_stdio_extensions_forward_model_paths_without_credentials(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("RESEARCHFLOW_BGE_MODEL_DIR", str(tmp_path / "models"))
+    monkeypatch.setenv("HF_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("SYNTHETIC_API_KEY", "fixture-not-a-secret")
+    paths = inputs(tmp_path)
+    data, _, _, _ = collector.load_comparison(*paths)
+    ext = collector.extensions(data, paths[1], paths[0])
+    env = ext["mcpServers"]["pdf_library"]["env"]
+    assert env["RESEARCHFLOW_BGE_MODEL_DIR"] == str(tmp_path / "models")
+    assert env["HF_HOME"] == str(tmp_path / "cache")
+    assert "SYNTHETIC_API_KEY" not in env
+
+
 @pytest.mark.asyncio
 async def test_catalog_session_accepts_two_papers_then_blocks_repeat(tmp_path):
     session = collector.CatalogComparisonSession(
@@ -157,6 +193,144 @@ async def test_metadata_policy_blocks_changed_query_scope_and_unplanned_details(
         await session.intercept(
             SimpleNamespace(server_name="academic", name=name, args=args), forbidden
         )
+
+
+@pytest.mark.parametrize("name", ["search_library", "get_evidence"])
+def test_evidence_view_preserves_citable_text_and_private_structured_source(name):
+    from researchflow.tests.test_collaboration import evidence
+
+    item = evidence().model_dump(mode="json")
+    item["chunk"]["raw_text"] = "synthetic source mapping payload " * 1500
+    payload = (
+        {"status": "found", "library_id": "fixture", "evidence": [item]}
+        if name == "search_library"
+        else item
+    )
+    response = CallToolResult(
+        content=[TextContent(type="text", text=json.dumps(payload))],
+        structuredContent=payload,
+    )
+    original = response.model_dump_json()
+    projected = collector._model_evidence_view(response, name)
+    view = json.loads(projected.content[0].text)
+    entry = view["evidence"][0]
+    assert entry["text"] == item["chunk"]["text"]
+    assert entry["page_number"] == item["chunk"]["page_number"]
+    assert entry["evidence_id"] == item["evidence_id"]
+    assert entry["quote_candidates"] == [
+        {"quote_index": i, "quote": q} for i, q in enumerate(item["quote_candidates"])
+    ]
+    assert "raw_text" not in projected.content[0].text
+    assert len(projected.content[0].text) < 28000
+    assert projected.structuredContent == payload
+    assert response.model_dump_json() == original
+
+
+def test_empty_evidence_view_preserves_scope_and_warnings():
+    payload = {
+        "status": "no_evidence",
+        "library_id": "fixture",
+        "evidence": [],
+        "warnings": ["synthetic scoped absence"],
+        "relevance_verified": False,
+    }
+    response = CallToolResult(content=[], structuredContent=payload)
+    view = json.loads(
+        collector._model_evidence_view(response, "search_library").content[0].text
+    )
+    assert view["evidence"] == [] and view["status"] == "no_evidence"
+    assert view["warnings"] == payload["warnings"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("count", [1, 2, 3])
+async def test_comparison_rejects_over_limit_child_without_rewriting_raw_report(
+    tmp_path, count
+):
+    from langchain_core.messages import ToolMessage
+    from langgraph.types import Command
+    from researchflow.collaboration.native import FULLTEXT
+    from researchflow.tests.test_collaboration import evidence, tasks, text_report
+
+    session = collector.CatalogComparisonSession(
+        "fixture-request", "fixture", tmp_path, "fixed", "multi", "bert"
+    )
+    session.boundary.admit("call", FULLTEXT, tasks()[1].model_dump_json())
+    session.boundary.calls["call"]["total"] = 1
+    item = evidence()
+    session.observations["call"] = {
+        "metadata": [],
+        "fulltext": {item.evidence_id: item},
+        "tool_failed": False,
+    }
+    raw = text_report()
+    raw["answer"]["claims"] *= count
+    original = json.dumps(raw)
+    session.observe_native = lambda: None
+    session.native["call"] = SimpleNamespace(
+        task_id="synthetic",
+        external_task_id="call",
+        status=SimpleNamespace(value="completed"),
+        result=original,
+        error=None,
+        ai_messages=[],
+        token_usage_records=[],
+    )
+    await session.accept_native_return(
+        "call",
+        Command(
+            update={
+                "messages": [
+                    ToolMessage(content="fixture", tool_call_id="call", name="task")
+                ]
+            }
+        ),
+    )
+    outcome = session.outcomes["call"]
+    assert outcome["status"] == ("completed" if count == 1 else "failed")
+    assert outcome["code"] == (None if count == 1 else "answer_claim_limit")
+    assert (
+        json.loads((tmp_path / "child-synthetic.json").read_text(encoding="utf-8"))[
+            "result"
+        ]
+        == original
+    )
+
+
+@pytest.mark.parametrize("variant", ["single", "multi"])
+def test_comparison_answer_policy_applies_to_both_variants(tmp_path, variant):
+    from researchflow.retrieval.rag import AnswerDraft
+    from researchflow.tests.test_collaboration import text_report
+
+    session = collector.CatalogComparisonSession(
+        "fixture-request", "fixture", tmp_path, "fixed", variant, "bert"
+    )
+    raw = text_report()["answer"]
+    raw["claims"] *= 2
+    with pytest.raises(ControlFailure, match="answer_claim_limit"):
+        session.validate_answer_policy(AnswerDraft.model_validate(raw))
+    session.validate_answer_policy(
+        AnswerDraft(status="insufficient_evidence", reason="Synthetic absence")
+    )
+
+
+def test_active_prompt_schema_narrows_claims_without_changing_shared_contract():
+    from researchflow.collaboration.control import Synthesis, answer_policy_schema
+    from researchflow.collaboration.contracts import FullTextReport
+
+    for model in (Synthesis, FullTextReport):
+
+        def limit(schema):
+            return schema["$defs"]["AnswerDraft"]["properties"]["claims"]["maxItems"]
+
+        assert limit(answer_policy_schema(model, 1)) == 1
+        assert limit(model.model_json_schema()) == 3
+        assert limit(answer_policy_schema(model, 3)) == 3
+    prompts = collector._comparison_role_prompts(
+        {"metadata": "bert", "fulltext": "BERT"}
+    )
+    embedded_schema = json.loads(prompts["fulltext"].split("schema：")[-1])
+    assert limit(embedded_schema) == 1
 
 
 class Pool:

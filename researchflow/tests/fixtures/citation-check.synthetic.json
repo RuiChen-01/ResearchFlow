@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "body": "This synthetic example refers to the supplied metadata [1].",
+  "evidence": [
+    {
+      "evidence_id": "E01",
+      "paper": {
+        "source": "fixture",
+        "paper_id": "synthetic-paper-001",
+        "title": "Synthetic citation fixture",
+        "authors": ["Fixture Author"],
+        "published_at": "2026-11-25",
+        "abstract": "Synthetic metadata for offline checker tests only.",
+        "doi": null,
+        "url": "https://example.org/papers/synthetic-paper-001"
+      }
+    }
+  ],
+  "references": [
+    {
+      "number": 1,
+      "evidence_id": "E01",
+      "source": "fixture",
+      "paper_id": "synthetic-paper-001",
+      "title": "Synthetic citation fixture",
+      "authors": ["Fixture Author"],
+      "published_at": "2026-11-25",
+      "doi": null,
+      "url": "https://example.org/papers/synthetic-paper-001"
+    }
+  ]
+}

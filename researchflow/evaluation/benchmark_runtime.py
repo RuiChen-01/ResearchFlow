@@ -15,7 +15,12 @@ from researchflow.collaboration.contracts import (
     FullTextTask,
     metadata_evidence_id,
 )
-from researchflow.collaboration.control import ControlFailure, Synthesis, parse_document
+from researchflow.collaboration.control import (
+    ControlFailure,
+    Synthesis,
+    parse_document,
+    answer_policy_schema,
+)
 from researchflow.collaboration.runtime import EvidenceGateway, ResearchSession
 from researchflow.retrieval.rag import RagBudget, usage_summary, verify_draft
 
@@ -243,7 +248,10 @@ async def run_single(
         "若所有请求内容都缺证据，可整体insufficient_evidence，但gaps仍非空。工具执行成功不等于研究问题已回答，不得输出completed与insufficient_evidence的矛盾组合。"
         "DOI缺失和待人工语义评阅不单独造成任务失败。"
         "最后仅返回Synthesis JSON，不加Markdown围栏。schema："
-        + json.dumps(Synthesis.model_json_schema(), ensure_ascii=False)
+        + json.dumps(
+            answer_policy_schema(Synthesis, session.answer_claim_limit),
+            ensure_ascii=False,
+        )
     )
     graph = create_deerflow_agent(
         model,
@@ -280,6 +288,7 @@ async def run_single(
         final = state["messages"][-1]
         document, _ = parse_document(final.content)
         synthesis = Synthesis.model_validate(document)
+        session.validate_answer_policy(synthesis.answer)
         if any(v["total"] == 0 for v in session.boundary.calls.values()):
             raise ControlFailure("single_required_tools_not_observed")
         if any(v["tool_failed"] for v in session.observations.values()):

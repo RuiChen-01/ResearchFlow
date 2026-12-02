@@ -409,6 +409,75 @@ async def test_native_terminal_return_preserves_status_and_validates_success(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("status", ["failed", "timed_out", "cancelled", "completed"])
+async def test_cleaned_native_result_uses_host_failure_receipt_only(tmp_path, status):
+    from deerflow.tools.builtins.task_tool import _task_result_command
+    from researchflow.collaboration.runtime import ResearchSession
+
+    session = ResearchSession("fixture-request", "fixture", tmp_path)
+    session.observations["call"] = {
+        "metadata": [],
+        "fulltext": {},
+        "tool_failed": False,
+    }
+    session.observe_native = lambda: None
+    command = _task_result_command(
+        tool_call_id="call",
+        status=status,
+        result=json.dumps(meta_report()) if status == "completed" else None,
+        error="Synthetic terminal failure" if status != "completed" else None,
+    )
+    original_content = command.update["messages"][0].content
+    result = await session.accept_native_return("call", command)
+    payload = json.loads(result.update["messages"][0].content)
+    assert payload["status"] == "failed"
+    if status == "completed":
+        assert payload["code"] == "missing_native_result"
+        assert payload["native_status"] == "unknown"
+    else:
+        assert payload["code"] == f"native_{status}"
+        assert payload["native_status_source"] == "host_tool_message"
+        assert payload["native_result_available"] is False
+        assert "native_task_id" not in payload
+    assert command.update["messages"][0].content == original_content
+    assert session.native == {}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["wrong_call", "display_only", "duplicate"])
+async def test_terminal_receipt_requires_matching_unique_structured_status(
+    tmp_path, kind
+):
+    from langchain_core.messages import ToolMessage
+    from langgraph.types import Command
+    from researchflow.collaboration.runtime import ResearchSession
+
+    session = ResearchSession("fixture-request", "fixture", tmp_path)
+    session.observations["call"] = {
+        "metadata": [],
+        "fulltext": {},
+        "tool_failed": False,
+    }
+    session.observe_native = lambda: None
+    message = ToolMessage(
+        content="timed_out",
+        name="task",
+        tool_call_id="another" if kind == "wrong_call" else "call",
+        additional_kwargs={}
+        if kind == "display_only"
+        else {"subagent_status": "timed_out"},
+    )
+    command = Command(
+        update={"messages": [message, message] if kind == "duplicate" else [message]}
+    )
+    result = await session.accept_native_return("call", command)
+    assert session.outcomes["call"]["code"] == "missing_native_result"
+    assert session.outcomes["call"]["native_status"] == "unknown"
+    if kind == "wrong_call":
+        assert result.update["messages"][0].content == "timed_out"
+
+
+@pytest.mark.asyncio
 async def test_native_completed_with_unobserved_report_cannot_pass(tmp_path):
     from langchain_core.messages import ToolMessage
     from langgraph.types import Command
@@ -816,4 +885,148 @@ def test_real_native_executor_and_middleware_policy_isolate_specialists(name):
             [shared],
             allowed=config.tools,
             disallowed=config.disallowed_tools,
+        )
+
+
+@pytest.mark.asyncio
+async def test_sdk_session_discovery_isolated_across_concurrent_contexts():
+    import asyncio
+    from researchflow.collaboration.runtime import installed_session, build_interceptor
+
+    ready = [asyncio.Event(), asyncio.Event()]
+
+    async def run(index):
+        session = SimpleNamespace(intercept=object())
+        with installed_session(session):
+            ready[index].set()
+            await ready[1 - index].wait()
+            assert build_interceptor() is session.intercept
+            with pytest.raises(RuntimeError, match="already installed"):
+                with installed_session(session):
+                    pass
+        with pytest.raises(RuntimeError, match="before discovery"):
+            build_interceptor()
+
+    await asyncio.gather(run(0), run(1))
+
+
+def test_sdk_session_restored_after_exception():
+    from researchflow.collaboration.runtime import installed_session, build_interceptor
+
+    with pytest.raises(ValueError):
+        with installed_session(SimpleNamespace(intercept=object())):
+            raise ValueError("synthetic failure")
+    with pytest.raises(RuntimeError, match="before discovery"):
+        build_interceptor()
+
+
+@pytest.mark.asyncio
+async def test_cached_run_router_resolves_child_thread_scope_and_revokes_on_exit():
+    import asyncio
+    from concurrent.futures import ThreadPoolExecutor
+    from researchflow.collaboration.sessions import RunScope, RunSessionRouter
+    from researchflow.collaboration.control import ControlFailure
+
+    router = RunSessionRouter()
+    cached = router.intercept
+    calls = []
+
+    class Session:
+        def __init__(self, label):
+            self.label = label
+
+        async def intercept(self, request, handler):
+            calls.append(self.label)
+            return self.label
+
+    scopes = [
+        RunScope("user-a", "thread", "run-a", "generation"),
+        RunScope("user-b", "thread", "run-b", "generation"),
+    ]
+    requests = [
+        SimpleNamespace(runtime=SimpleNamespace(context=vars(scope)))
+        for scope in scopes
+    ]
+    with router.bind(scopes[0], Session("a")), router.bind(scopes[1], Session("b")):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(asyncio.run, cached(req, None)) for req in requests]
+            assert await asyncio.gather(*(asyncio.wrap_future(f) for f in futures)) == [
+                "a",
+                "b",
+            ]
+    assert sorted(calls) == ["a", "b"]
+    for req in requests:
+        with pytest.raises(ControlFailure, match="research_run_not_bound"):
+            await cached(req, None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "field", ["user_id", "thread_id", "run_id", "thread_incarnation"]
+)
+async def test_run_router_rejects_wrong_or_missing_identity(field):
+    from researchflow.collaboration.sessions import RunScope, RunSessionRouter
+    from researchflow.collaboration.control import ControlFailure
+
+    router = RunSessionRouter()
+    scope = RunScope("user", "thread", "run", "generation")
+
+    class Forbidden:
+        async def intercept(self, *args):
+            pytest.fail("wrong identity must never reach another session")
+
+    with router.bind(scope, Forbidden()):
+        for value in ["other", None]:
+            context = {**vars(scope), field: value}
+            with pytest.raises(ControlFailure):
+                await router.intercept(
+                    SimpleNamespace(runtime=SimpleNamespace(context=context)), None
+                )
+
+
+def test_run_router_duplicate_binding_and_exception_cleanup():
+    from researchflow.collaboration.sessions import RunScope, RunSessionRouter
+    from researchflow.collaboration.control import ControlFailure
+
+    router = RunSessionRouter()
+    scope = RunScope("user", "thread", "run", "generation")
+    session = object()
+    with pytest.raises(ValueError):
+        with router.bind(scope, session):
+            with pytest.raises(ControlFailure, match="already_bound"):
+                with router.bind(scope, object()):
+                    pass
+            with pytest.raises(ControlFailure, match="already_bound"):
+                with router.bind(
+                    RunScope("user", "thread", "other", "generation"), session
+                ):
+                    pass
+            raise ValueError("synthetic host failure")
+    with router.bind(scope, session):
+        pass
+
+
+@pytest.mark.asyncio
+async def test_run_binding_revoked_when_owner_task_is_cancelled():
+    import asyncio
+    from researchflow.collaboration.sessions import RunScope, RunSessionRouter
+    from researchflow.collaboration.control import ControlFailure
+
+    router = RunSessionRouter()
+    scope = RunScope("user", "thread", "run", "generation")
+    entered = asyncio.Event()
+
+    async def owner():
+        with router.bind(scope, object()):
+            entered.set()
+            await asyncio.Event().wait()
+
+    task = asyncio.create_task(owner())
+    await entered.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    with pytest.raises(ControlFailure, match="research_run_not_bound"):
+        await router.intercept(
+            SimpleNamespace(runtime=SimpleNamespace(context=vars(scope))), None
         )

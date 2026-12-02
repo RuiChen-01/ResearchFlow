@@ -48,7 +48,7 @@ def test_dataset_requires_six_distinct_explicitly_unapproved_cases(payload, bad)
         SmokeDataset.model_validate(payload)
 
 
-def test_source_hashes_are_pinned(payload):
+def test_source_hashes_are_pinned(payload, archived_sources):
     dataset = SmokeDataset.model_validate(payload)
     assert set(load_sources(dataset)) == {"attention", "dmop", "bad_draft", "faults"}
     dataset.sources["attention"].sha256 = "0" * 64
@@ -71,7 +71,7 @@ def test_bounded_source_reads(payload):
             load_sources(dataset)
 
 
-def test_readiness_has_no_network_or_agent_quality_scores(payload):
+def test_readiness_has_no_network_or_agent_quality_scores(payload, archived_sources):
     dataset = SmokeDataset.model_validate(payload)
     clock = arxiv.monotonic
     # Windows asyncio creates a loopback socketpair for its own wakeup pipe.
@@ -137,7 +137,7 @@ def test_reference_acceptance_is_separate_from_answer_grade():
         ReferenceReview.model_validate({**reference.model_dump(), "score": 2})
 
 
-def test_cli_creates_readiness_only_and_refuses_overwrite(tmp_path):
+def test_cli_creates_readiness_only_and_refuses_overwrite(tmp_path, archived_sources):
     output = tmp_path / "ready.json"
     command = [sys.executable, "-m", "researchflow.evaluation.runner", "--output", str(output)]
     first = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=20)

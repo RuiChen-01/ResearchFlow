@@ -22,6 +22,7 @@ def parse_snapshot(raw: bytes, limits: PdfLimits) -> dict:
             if pdf.doc.encryption:
                 return {"error_code": "encrypted_pdf"}
             pages = []
+            warnings = []
             total = 0
             # Iteration avoids constructing pdf.pages for all pages up front.
             for number, raw_page in enumerate(PDFPage.create_pages(pdf.doc), 1):
@@ -31,7 +32,15 @@ def parse_snapshot(raw: bytes, limits: PdfLimits) -> dict:
                 try:
                     if number > limits.max_pages:
                         return {"error_code": "page_limit"}
-                    text = page.extract_text() or ""
+                    text = (
+                        page.extract_text(x_tolerance=1)
+                        if limits.extraction_mode == "tight-spacing-v1"
+                        else page.extract_text()
+                    ) or ""
+                    if "(cid:" in text:
+                        warnings.append(
+                            f"Physical page {number} contains unmapped PDF glyphs; consult the original page."
+                        )
                     total += len(text)
                     if len(text) > limits.max_page_chars:
                         return {"error_code": "page_text_limit"}
@@ -42,7 +51,10 @@ def parse_snapshot(raw: bytes, limits: PdfLimits) -> dict:
                     page.close()
             if not pages:
                 return {"error_code": "empty_pdf"}
-            return {"pages": pages, "parser_version": pdfplumber.__version__}
+            version = pdfplumber.__version__
+            if limits.extraction_mode != "default":
+                version += "+" + limits.extraction_mode
+            return {"pages": pages, "parser_version": version, "warnings": warnings}
     except PDFPasswordIncorrect:
         return {"error_code": "encrypted_pdf"}
     except PdfminerException as exc:

@@ -1,0 +1,40 @@
+{
+  "mcpServers": {
+    "academic": {
+      "enabled": false,
+      "type": "stdio",
+      "command": "${PYTHON}",
+      "args": [
+        "-B",
+        "-m",
+        "researchflow.server"
+      ],
+      "cwd": "${REPOSITORY_ROOT}",
+      "env": {
+        "PYTHONPATH": "${REPOSITORY_ROOT}",
+        "RESEARCHFLOW_ACADEMIC_PROVIDER": "crossref"
+      },
+      "tool_call_timeout": 60
+    },
+    "pdf_library": {
+      "enabled": false,
+      "type": "stdio",
+      "command": "${PYTHON}",
+      "args": [
+        "-B",
+        "-m",
+        "researchflow.retrieval.server"
+      ],
+      "cwd": "${REPOSITORY_ROOT}",
+      "env": {
+        "PYTHONPATH": "${REPOSITORY_ROOT}",
+        "RESEARCHFLOW_LIBRARY_ID": "researchflow-demo",
+        "RESEARCHFLOW_LIBRARY_ROOT": "${DATA_ROOT}/manifests",
+        "RESEARCHFLOW_INDEX_ROOT": "${DATA_ROOT}/index-state",
+        "RESEARCHFLOW_BGE_MODEL_DIR": "${BGE_MODEL_ROOT}",
+        "RESEARCHFLOW_RERANKER_MODEL_DIR": "${RERANKER_MODEL_ROOT}"
+      },
+      "tool_call_timeout": 120
+    }
+  }
+}

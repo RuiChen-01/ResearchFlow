@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture
-def inputs():
+def inputs(archived_sources):
     dataset = SmokeDataset.model_validate(read_json(DEFAULT_DATASET))
     return {case.case_id: case for case in dataset.cases}, load_sources(dataset)
 
@@ -26,7 +26,10 @@ def inputs():
 @pytest.mark.parametrize("case_id", ["A01", "A03"])
 def test_original_case_prompt_matches_archived44_trial(inputs, case_id):
     cases, sources = inputs
-    original = read_json(ROOT / f"docs/researchflow/evidence/stage-4.4-live-2026-11-26/{case_id}-B0/input.json")["prompt"]
+    archive = ROOT / f"docs/researchflow/evidence/stage-4.4-live-2026-11-26/{case_id}-B0/input.json"
+    if not archive.is_file():
+        pytest.skip("Requires unpublished original task archive.")
+    original = read_json(archive)["prompt"]
     assert task_prompt(cases[case_id], sources) == original
 
 

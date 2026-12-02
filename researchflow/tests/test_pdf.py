@@ -16,7 +16,9 @@ from researchflow.retrieval.worker import parse_snapshot
 
 
 def make_pdf(
-    texts: tuple[str, ...] = ("Synthetic page one", ""), encrypted: bool = False
+    texts: tuple[str, ...] = ("Synthetic page one", ""),
+    encrypted: bool = False,
+    streams: tuple[bytes, ...] | None = None,
 ) -> bytes:
     def rc4(key: bytes, data: bytes) -> bytes:
         state = list(range(256))
@@ -44,10 +46,14 @@ def make_pdf(
     user = rc4(key, padding)
     objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b""]
     kids = []
-    for text in texts:
+    for index, text in enumerate(texts):
         page_id = len(objects) + 1
         kids.append(f"{page_id} 0 R")
-        stream = f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode()
+        stream = (
+            streams[index]
+            if streams is not None
+            else f"BT /F1 12 Tf 72 720 Td ({text}) Tj ET".encode()
+        )
         if encrypted:
             object_key = hashlib.md5(
                 key + (page_id + 1).to_bytes(3, "little") + b"\0\0"
@@ -85,6 +91,50 @@ def make_pdf(
         f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R{extra} >>\nstartxref\n{xref}\n%%EOF\n".encode()
     )
     return bytes(raw)
+
+
+@pytest.mark.asyncio
+async def test_opt_in_spacing_on_actual_positioned_pdf_and_versioned_chunks(tmp_path):
+    from researchflow.retrieval.chunking import build_artifact
+
+    raw = make_pdf(
+        ("placeholder",),
+        streams=(b"BT /F1 12 Tf 72 720 Td [(alpha) -160 (beta)] TJ ET",),
+    )
+    (tmp_path / "positioned.pdf").write_bytes(raw)
+    default = await PdfImporter(tmp_path, "fixture").parse("positioned.pdf")
+    tight = await PdfImporter(
+        tmp_path, "fixture", PdfLimits(extraction_mode="tight-spacing-v1")
+    ).parse("positioned.pdf")
+    assert default.status == tight.status == "parsed"
+    assert default.pages[0].text == "alphabeta"
+    assert tight.pages[0].text == "alpha beta"
+    assert (
+        default.document_revision
+        == tight.document_revision
+        == hashlib.sha256(raw).hexdigest()
+    )
+    assert default.document_id == tight.document_id
+    assert tight.parser_version == default.parser_version + "+tight-spacing-v1"
+    assert (
+        build_artifact(default).chunks[0].chunk_id
+        != build_artifact(tight).chunks[0].chunk_id
+    )
+
+
+def test_unknown_extraction_strategy_rejected():
+    with pytest.raises(ValidationError):
+        PdfLimits(extraction_mode="unreviewed")
+
+
+def test_unmapped_glyph_warning_preserves_source_text(monkeypatch):
+    monkeypatch.setattr(
+        "researchflow.retrieval.worker.Page.extract_text",
+        lambda self, **kwargs: "Synthetic (cid:5) remains",
+    )
+    result = parse_snapshot(make_pdf(("Synthetic",)), PdfLimits())
+    assert result["pages"][0]["text"] == "Synthetic (cid:5) remains"
+    assert "Physical page 1" in result["warnings"][0]
 
 
 @pytest.mark.asyncio

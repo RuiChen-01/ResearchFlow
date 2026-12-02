@@ -11,7 +11,7 @@ from copy import deepcopy
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-EXAMPLE = ROOT / "docs/researchflow/examples/citation-check.synthetic.json"
+EXAMPLE = ROOT / "researchflow/tests/fixtures/citation-check.synthetic.json"
 
 
 def collect_evidence() -> dict:
@@ -69,7 +69,7 @@ def collect_evidence() -> dict:
         "researchflow/tests/test_citations.py",
         "researchflow/tests/citation_check_probe.py",
         "researchflow/tests/skill_discovery_probe.py",
-        "docs/researchflow/examples/citation-check.synthetic.json",
+        "researchflow/tests/fixtures/citation-check.synthetic.json",
     ]
     if guards != {"protected_file_attempts": 0, "network_attempts": 0}:
         raise AssertionError("Unexpected protected file or network access")

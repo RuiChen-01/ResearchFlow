@@ -71,3 +71,41 @@ config.yaml.bak
 
 # Monocle agent-observability trace output (local file exporter)
 .monocle/
+
+# ResearchFlow private development records (preserved locally, never published)
+/.aris/
+/.tools/
+/.extensions_config.json.lock
+/.extensions_config.json.*-cache-reset.json
+/docs/researchflow/
+/ResearchFlow_AI开发任务书.md
+/DEERFLOW_GUIDE_CN.md
+/docs/guide/ACADEMIC_SOURCE_RECOVERY.md
+/docs/guide/APPLICATION_INTEGRATION.md
+/docs/guide/BGE_EMBEDDING.md
+/docs/guide/BGE_M3_PLAN.md
+/docs/guide/COLLABORATION_COLLECTOR.md
+/docs/guide/COLLABORATION_REPORT_CONTRACT.md
+/docs/guide/COLLABORATION_SMOKE.md
+/docs/guide/CROSSREF.md
+/docs/guide/EMBEDDING_PLAN.md
+/docs/guide/EVALUATION_CORPUS.md
+/docs/guide/EVALUATION_DATASET_V3.md
+/docs/guide/FROZEN_CATALOG.md
+/docs/guide/HYBRID_RETRIEVAL.md
+/docs/guide/LOCAL_DEMO_RELEASE.md
+/docs/guide/MTO_CORPUS.md
+/docs/guide/PDF_TEXT_QUALITY.md
+/docs/guide/QDRANT_PLAN.md
+/docs/guide/RAG_EVALUATION.md
+/docs/guide/RESEARCH_REPORT_VIEW.md
+/docs/guide/RETRIEVAL_COLLECTOR.md
+/docs/guide/RETRIEVAL_MATRIX.md
+/docs/guide/SINGLE_OBJECTIVE_MTO.md
+/docs/guide/AGENTIC_RAG.md
+/docs/guide/CHUNKING.md
+/docs/guide/COLLABORATION_CONTRACTS.md
+/docs/guide/DENSE_RAG.md
+/docs/guide/NATIVE_COLLABORATION.md
+/docs/guide/PDF_INGESTION.md
+/docs/guide/QDRANT_STORAGE.md

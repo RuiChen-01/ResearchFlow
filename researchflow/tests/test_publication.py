@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.fixture
 def inputs(tmp_path):
-    fixture = json.loads((ROOT / "docs/researchflow/examples/citation-check.synthetic.json").read_text(encoding="utf-8"))
+    fixture = json.loads((ROOT / "researchflow/tests/fixtures/citation-check.synthetic.json").read_text(encoding="utf-8"))
     evidence = tmp_path / "snapshot.json"
     draft = tmp_path / "draft.json"
     evidence.write_text(json.dumps({"evidence": fixture["evidence"]}), encoding="utf-8")

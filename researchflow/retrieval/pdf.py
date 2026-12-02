@@ -139,9 +139,12 @@ class PdfImporter:
                 status="parsed" if has_text else "no_text",
                 pages=pages,
                 parser_version=result["parser_version"],
-                warnings=("Reading order, tables, formulas and OCR are not verified.",)
-                if has_text
-                else (
-                    "No extractable text; this does not establish that the PDF is scanned.",
-                ),
+                warnings=(
+                    ("Reading order, tables, formulas and OCR are not verified.",)
+                    if has_text
+                    else (
+                        "No extractable text; this does not establish that the PDF is scanned.",
+                    )
+                )
+                + tuple(result.get("warnings", [])),
             )

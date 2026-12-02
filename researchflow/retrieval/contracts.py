@@ -16,6 +16,7 @@ class PdfLimits(BaseModel):
     max_page_chars: int = Field(default=100_000, strict=True, ge=1, le=100_000)
     max_total_chars: int = Field(default=2_000_000, strict=True, ge=1, le=2_000_000)
     timeout_seconds: float = Field(default=30, gt=0, le=30, allow_inf_nan=False)
+    extraction_mode: Literal["default", "tight-spacing-v1"] = "default"
 
 
 class PdfPage(BaseModel):

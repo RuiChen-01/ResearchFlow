@@ -2,6 +2,7 @@
 
 import asyncio
 from contextlib import contextmanager
+from contextvars import ContextVar
 import hashlib
 import json
 from pathlib import Path
@@ -23,6 +24,7 @@ from researchflow.collaboration.control import (
     ControlFailure,
     Synthesis,
     TaskBoundary,
+    answer_policy_schema,
     overlap_seconds,
     parse_document,
     sum_usage,
@@ -32,11 +34,19 @@ from researchflow.retrieval.evidence import FullTextEvidence, LibrarySearchResul
 from researchflow.retrieval.rag import RagBudget, usage_summary, verify_draft
 from researchflow.schemas import PaperDetailsResult, PaperSearchResult
 
-_active: "ResearchSession | None" = None
+_active: ContextVar["ResearchSession | None"] = ContextVar(
+    "researchflow_session", default=None
+)
 
 
 class ResearchSession:
     """One isolated process run; native worker loop and caller share a locked journal."""
+
+    answer_claim_limit = 3
+
+    def validate_answer_policy(self, answer) -> None:
+        if len(answer.claims) > self.answer_claim_limit:
+            raise ControlFailure("answer_claim_limit")
 
     def __init__(self, request_id: str, library_id: str, output: Path) -> None:
         self.boundary = TaskBoundary(request_id, library_id)
@@ -226,6 +236,27 @@ class ResearchSession:
             "native_status": status,
             "code": "missing_native_result",
         }
+        if result is None:
+            # The native task tool may remove terminal registry entries before
+            # returning. Only its matching structured receipt preserves status;
+            # display text and missing successful reports cannot certify success.
+            receipts = [
+                message
+                for message in original.update.get("messages", [])
+                if isinstance(message, ToolMessage)
+                and message.name == "task"
+                and message.tool_call_id == call_id
+            ]
+            if len(receipts) == 1:
+                terminal = receipts[0].additional_kwargs.get("subagent_status")
+                if terminal in ("failed", "timed_out", "cancelled"):
+                    status = terminal
+                    outcome.update(
+                        native_status=terminal,
+                        code=f"native_{terminal}",
+                        native_status_source="host_tool_message",
+                        native_result_available=False,
+                    )
         if result is not None:
             raw_path = self.output / f"child-{result.task_id}.json"
             raw = {
@@ -254,6 +285,8 @@ class ResearchSession:
                         metadata=tuple(observed["metadata"]),
                         fulltext=tuple(observed["fulltext"].values()),
                     )
+                    if isinstance(self.boundary.tasks[call_id], FullTextTask):
+                        self.validate_answer_policy(report.answer)
                     if observed["tool_failed"]:
                         raise ControlFailure("child_had_tool_failure")
                     if not self.boundary.calls[call_id]["total"]:
@@ -283,7 +316,9 @@ class ResearchSession:
         update = dict(original.update)
         update["messages"] = [
             m.model_copy(update={"content": json.dumps(outcome, ensure_ascii=False)})
-            if isinstance(m, ToolMessage) and m.name == "task"
+            if isinstance(m, ToolMessage)
+            and m.name == "task"
+            and m.tool_call_id == call_id
             else m
             for m in update["messages"]
         ]
@@ -292,21 +327,21 @@ class ResearchSession:
 
 def build_interceptor() -> Any:
     """MCP extension hook, installed only in the owned runner's temporary config."""
-    if _active is None:
+    session = _active.get()
+    if session is None:
         raise RuntimeError("research session must be installed before discovery")
-    return _active.intercept
+    return session.intercept
 
 
 @contextmanager
 def installed_session(session: ResearchSession):
-    global _active
-    if _active is not None:
-        raise RuntimeError("use one isolated process per research run")
-    _active = session
+    if _active.get() is not None:
+        raise RuntimeError("research session already installed in this context")
+    token = _active.set(session)
     try:
         yield
     finally:
-        _active = None
+        _active.reset(token)
 
 
 class LeadControl(AgentMiddleware):
@@ -384,6 +419,57 @@ class EvidenceGateway:
         return self.session.verified_payloads[arguments["evidence_id"]]
 
 
+async def validate_synthesis(session, final, gateway, *, preserve_child_answer=False):
+    """Shared final checks; a valid citation structure is not semantic approval."""
+    if len(session.outcomes) != 2:
+        raise ControlFailure("two_native_returns_not_observed")
+    if (
+        not isinstance(final, AIMessage)
+        or not isinstance(final.content, str)
+        or final.tool_calls
+    ):
+        raise ControlFailure("missing_lead_synthesis")
+    document, normalized = parse_document(final.content)
+    if normalized:
+        session.event("json_fence_removed", stage="lead")
+    synthesis = Synthesis.model_validate(document)
+    session.validate_answer_policy(synthesis.answer)
+    if (
+        any(o["status"] != "completed" for o in session.outcomes.values())
+        and synthesis.status == "completed"
+    ):
+        raise ControlFailure("false_overall_success")
+    metadata_ids = {
+        e["evidence_id"]
+        for o in session.outcomes.values()
+        for e in o.get("metadata_evidence", [])
+    }
+    if not set(synthesis.metadata_evidence_ids).issubset(metadata_ids):
+        raise ControlFailure("unknown_synthesis_metadata")
+    if synthesis.status == "completed" and not synthesis.metadata_evidence_ids:
+        raise ControlFailure("missing_synthesis_metadata")
+    if preserve_child_answer and synthesis.answer.status == "answered":
+        accepted = [
+            o["report"]["answer"]
+            for o in session.outcomes.values()
+            if o.get("status") in ("completed", "partial")
+            and o.get("report", {}).get("role") == "fulltext"
+        ]
+        if synthesis.answer.model_dump(mode="json") not in accepted:
+            raise ControlFailure("synthesis_fulltext_answer_changed")
+    retrieved = {
+        key: value
+        for observation in session.observations.values()
+        for key, value in observation["fulltext"].items()
+    }
+    session.verifying = True
+    try:
+        await verify_draft(synthesis.answer, retrieved, gateway, RagBudget())
+    finally:
+        session.verifying = False
+    return synthesis
+
+
 async def run_native_research(
     model: Any,
     app_config: Any,
@@ -416,14 +502,18 @@ async def run_native_research(
             else "文献任务max_papers=1，优先直接get_paper_details。"
         )
         + "全文使用英文查询，只查用户给定库。完成两角色回传后不要再次委派。最终只输出Synthesis JSON（不加Markdown），保留实际元数据证据ID、answer引用；任何子任务失败/不足都必须partial并列出gaps。不可把原生completed等同领域报告通过。JSON schema："
-        + json.dumps(Synthesis.model_json_schema(), ensure_ascii=False)
+        + json.dumps(
+            answer_policy_schema(Synthesis, session.answer_claim_limit),
+            ensure_ascii=False,
+        )
     )
     prompt += (
         "\n任务输入schema："
         + json.dumps(DelegationPlan.model_json_schema(), ensure_ascii=False)
-        + "\n将计划中每个task作为对应task工具的prompt JSON字符串，subagent_type使用researchflow-literature或researchflow-fulltext；不要把整个计划发给一个子Agent。"
+        + "\n计划只用于组织任务，不是最终交付物。第一次响应必须实际调用原生task工具，分别委派两个角色；不要仅在正文输出DelegationPlan JSON后结束。将计划中每个task作为对应task工具的prompt JSON字符串，subagent_type使用researchflow-literature或researchflow-fulltext；不要把整个计划发给一个子Agent。收到两次工具回传后才能输出最终Synthesis JSON。"
     )
     prompt += "\n最终answer只放全文子Agent已验收的answer，原样保留其ev_引用ID、page_number、quote_index，禁止把meta_题录ID放入answer.claims，也禁止给在线摘要编造PDF页码。题录标题/作者/日期可在summary概括，题录来源只列metadata_evidence_ids。两项均completed且全文有答案时status=completed、gaps=[]；DOI/许可并未被用户要求，缺失照实保留即可；claim_support_verified=false单独表达待人工语义审核，不当作本题未完成。不要增加无证据的新结论。"
+    prompt += f"\n当前宿主要求answer.claims最多{session.answer_claim_limit}条；超过上限整份答案拒收。不要把全文子报告的一条claim拆分成多条。"
     graph = create_deerflow_agent(
         model,
         system_prompt=prompt,
@@ -517,45 +607,9 @@ async def run_native_research(
                 tasks=tuple(session.boundary.tasks.values()),
             )
             final = final_state["messages"][-1]
-            if (
-                not isinstance(final, AIMessage)
-                or not isinstance(final.content, str)
-                or final.tool_calls
-            ):
-                raise ControlFailure("missing_lead_synthesis")
-            document, normalized = parse_document(final.content)
-            if normalized:
-                session.event("json_fence_removed", stage="lead")
-            synthesis = Synthesis.model_validate(document)
-            if (
-                any(o["status"] != "completed" for o in session.outcomes.values())
-                and synthesis.status == "completed"
-            ):
-                raise ControlFailure("false_overall_success")
-            metadata_ids = {
-                e["evidence_id"]
-                for o in session.outcomes.values()
-                for e in o.get("metadata_evidence", [])
-            }
-            if not set(synthesis.metadata_evidence_ids).issubset(metadata_ids):
-                raise ControlFailure("unknown_synthesis_metadata")
-            if synthesis.status == "completed" and not synthesis.metadata_evidence_ids:
-                raise ControlFailure("missing_synthesis_metadata")
-            retrieved = {
-                key: value
-                for observation in session.observations.values()
-                for key, value in observation["fulltext"].items()
-            }
-            session.verifying = True
-            try:
-                await verify_draft(
-                    synthesis.answer,
-                    retrieved,
-                    EvidenceGateway(session, tools),
-                    RagBudget(),
-                )
-            finally:
-                session.verifying = False
+            synthesis = await validate_synthesis(
+                session, final, EvidenceGateway(session, tools)
+            )
             rows = session.native_rows()
             child_usage = [sum_usage(r["model_usage_records"]) for r in rows]
             lead_usage = usage_summary(control.messages)

@@ -195,6 +195,11 @@ def test_empty_run_and_absent_provider_usage_are_not_vacuous_success():
 
 
 def test_real_archives_reconcile_tokens_and_preserve_unfinished_tools():
+    archive_root = ROOT / "docs/researchflow/evidence"
+    if any(not (archive_root / folder / variant / name).is_file()
+           for folder in ("stage-3.4-live-2026-11-26", "stage-3.4-live-2026-11-26-r2")
+           for variant in ("b0", "b1") for name in ("run.json", "messages.json")):
+        pytest.skip("Requires unpublished historical run/message archives.")
     for trial, name in [("r1", "stage-3.4-live-2026-11-26"), ("r2", "stage-3.4-live-2026-11-26-r2")]:
         for variant in ["b0", "b1"]:
             base = ROOT / "docs/researchflow/evidence" / name / variant

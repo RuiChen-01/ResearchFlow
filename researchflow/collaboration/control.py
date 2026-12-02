@@ -19,6 +19,15 @@ class ControlFailure(RuntimeError):
     """Safe fixed code; never include provider credentials or source text."""
 
 
+def answer_policy_schema(model, claim_limit: int) -> dict:
+    """Expose the active host limit in a fresh prompt schema, not the shared model."""
+    if type(claim_limit) is not int or not 1 <= claim_limit <= 3:
+        raise ValueError("invalid_answer_claim_limit")
+    schema = model.model_json_schema()
+    schema["$defs"]["AnswerDraft"]["properties"]["claims"]["maxItems"] = claim_limit
+    return schema
+
+
 def parse_document(raw: str) -> tuple[dict[str, Any], bool]:
     """Accept one JSON document, optionally one enclosing JSON fence; never extract prose."""
     if not isinstance(raw, str) or len(raw.encode()) > 128000:

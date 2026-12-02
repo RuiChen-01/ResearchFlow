@@ -1,0 +1,13 @@
+{
+  "name": "researchflow-lead",
+  "description": "元数据与全文证据分工研究",
+  "model": "researchflow-model",
+  "tool_groups": [],
+  "skills": [],
+  "allowed_subagents": [
+    "researchflow-literature",
+    "researchflow-fulltext"
+  ],
+  "thinking_enabled": false,
+  "memory_enabled": false
+}
