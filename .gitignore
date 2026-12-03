@@ -109,3 +109,6 @@ config.yaml.bak
 /docs/guide/NATIVE_COLLABORATION.md
 /docs/guide/PDF_INGESTION.md
 /docs/guide/QDRANT_STORAGE.md
+
+# Local maintainer notes
+/INTERNAL_NOTES.md

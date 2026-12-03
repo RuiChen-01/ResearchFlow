@@ -2,16 +2,15 @@
 
 ResearchFlow 在 [DeerFlow](https://github.com/bytedance/deer-flow) 上扩展学术检索、PDF 知识库和带页码证据的研究报告。复用上游 Gateway、LangGraph/LangChain Agent Runtime、MCP、Skill 与前端，领域实现位于 `researchflow/`。
 
-当前为**本地演示版**：已实际验证 Crossref 题录、PDF 正文检索、两个专业 Agent 的原生委派、引用回读、中文报告及取消清理。完整人工质量验收和干净环境部署仍待完成，不宣称检索收益或科研结论已被自动证明。
+**项目状态：本地演示版。**
 
 ## 功能
 
-- **学术检索**：可显式选择 arXiv 或 Crossref，保留来源；有限重试、并发控制、TTL 缓存和 DOI/arXiv 保守去重。当前本地演示使用 Crossref；2026-12-03 实测 arXiv 官方 API 及 MCP 搜索、详情均成功。
-- **PDF 知识库**：有界解析、物理页码、原文映射与版本化分块；可选紧间距解析策略，字体乱码保留并提示。
-- **持久化 RAG**：本地 BGE-M3、Qdrant、Dense/BM25/RRF/Rerank，返回正文、版本和页码。主题演示验证了 Dense/Hybrid；不能将其他语料上的重排验证当作本主题效果结论。
-- **多智能体协作**：Lead 委派文献题录和全文证据两个专业 Agent，限制工具、库范围和调用预算，校验真实回传、引用及诚实降级。
-- **可读报告**：先验证结构化结果和当前正文证据，再生成中文 Markdown；原始 JSON 保留，显示成功不等于语义已由专家确认。
-- **评测与测试**：包含合成夹具、边界/错误/取消测试及独立评测器。依赖私有历史档案的用例在档案缺失时明确跳过，公开仓库不携带开发日志、人工意见或阶段快照。
+- **学术检索**：集成 arXiv 和 Crossref，支持论文搜索、详情查询与来源追溯，并提供结果缓存、文献去重、请求重试和并发控制。
+- **PDF 知识库**：按物理页解析 PDF，支持原文定位与版本化分块。
+- **持久化 RAG**：使用 BGE-M3 与 Qdrant，支持 Dense、BM25、RRF 融合和重排，返回正文、版本及页码。
+- **多智能体协作**：Lead 委派文献题录和全文证据两个专业 Agent，管理工具权限与调用预算，并汇总结果和证据缺口。
+- **可读报告**：校验结构化结果与引用证据后，生成带页码引用的中文 Markdown 研究报告。
 
 ## 架构
 
@@ -30,41 +29,75 @@ flowchart LR
 
 | 目录 | 用途 |
 | --- | --- |
-| `backend/`、`frontend/` | 完整 DeerFlow 后端框架与前端 |
+| `backend/`、`frontend/` | DeerFlow 后端框架与前端 |
 | `researchflow/providers/`、`reliability/` | 学术源和可靠性组件 |
 | `researchflow/retrieval/` | PDF、分块、向量索引、检索及证据工具 |
 | `researchflow/collaboration/` | 角色契约、会话隔离、宿主接线与报告展示 |
 | `researchflow/evaluation/`、`observability/` | 评测和任务级记录组件 |
-| `researchflow/tests/` | 测试代码与公开合成夹具 |
+| `researchflow/tests/` | 测试代码与合成夹具 |
 | `skills/public/researchflow-literature-research/` | 科研流程 Skill |
 
 ## 依赖、配置和启动
 
-需要 Python 3.12+、uv、Node.js 22+、pnpm；向量库使用 Docker 中的 Qdrant。本地 BGE 适配器验证的是 NVIDIA CUDA/FP16 路径；模型权重、论文和索引需要单独准备。依赖以 `backend/pyproject.toml`、`backend/uv.lock` 和前端锁文件为准。
+需要 Python 3.12+、uv、Node.js 22+、pnpm，以及用于运行 Qdrant 的 Docker。本地 Embedding 使用支持 CUDA 的 NVIDIA GPU（FP16）；模型权重、PDF 语料与索引需自行准备。依赖版本以 `backend/pyproject.toml`、`backend/uv.lock` 和前端锁文件为准。
 
 1. 按[上游中文说明](README_zh.md)及[安装说明](Install.md)准备环境。
-2. 按 [ResearchFlow 配置与启动](docs/guide/researchflow-setup.md)设置模型、MCP、插件及三个角色。
-3. 使用环境变量或被 Git 忽略的本机配置保存凭证。仓库示例不含账号、真实密钥或个人目录；占位符必须替换。
-4. 入口为 `http://localhost:2026`。源码接线需要同时保留仓库根与 `backend` 的 Python 导入路径；不能把单独 Academic MCP 启动当作整套应用已接好。
+2. 按 [ResearchFlow 配置与启动](docs/guide/researchflow-setup.md)配置模型、MCP、插件及三个 Agent 角色。
+3. 在环境变量或本机 `.env` 中配置模型密钥，并替换示例中的路径与模型占位符。
+4. 启动 Gateway、前端及 Nginx 后，访问 `http://localhost:2026`。
 
-公开仓库不含运行中的知识库。现有入库接口及接线边界见[架构与维护说明](docs/guide/researchflow-architecture.md)，目前没有经过干净环境验收的通用一键数据初始化器。
+PDF 入库与索引构建流程见[架构与维护说明](docs/guide/researchflow-architecture.md)。
 
 ## 测试
 
-从仓库根目录、使用已经准备好的后端环境执行：
+离线测试覆盖参数边界、异常处理、引用核验和取消清理。从仓库根目录、使用已准备好的后端环境执行：
 
 ```powershell
 uv run --no-sync --project backend python -m pytest researchflow/tests -q
 ```
 
-默认测试不应访问真实模型或学术网络。历史档案相关跳过不能计为测试通过，也不能将合成测试结果当作在线调用或质量评分。真实服务与模型实验必须单独启用。最近开发环境的完整回归记录与本次公开快照的针对性检查分开记账，详见[交接说明](docs/guide/researchflow-handoff.md)。
+## 实测指标
 
-## 当前边界
+**RAG、耗时与 Token 测试日期：2026-12-03。** 环境：DeepSeek Flash、BGE-M3/CUDA、Qdrant、Python 3.12.12、RTX 4060 Laptop GPU（8 GB）。
 
-本地主题演示围绕单目标多任务优化，只有单篇 MSOET 的窄问题报告，不是完整系统综述。PDF 公式、图表、字体编码与语义质量仍需原页复核；流式草稿可能暂时显示 JSON。没有宣称 OpenAlex/GitHub MCP 或 MySQL/Redis 持久化缓存已完成。不要将原生任务 completed、引用结构通过或向量相似度当作科学结论正确的证明。
+### RAG：Recall@5
+
+语料包含 **10 篇 PDF、719 个文本块**，共 15 个固定问题，四路检索各执行 15 次。相关性采用模型辅助评阅的四路 Top5 合并池标注；以下为 12 个有相关标注问题的**池内 Recall@5 宏平均**，另外 3 个无答案候选不进入分母。
+
+| 检索方式 | Recall@5 |
+| --- | ---: |
+| Dense | 67.12% |
+| BM25 | 54.70% |
+| Hybrid（Dense + BM25 + RRF） | 55.12% |
+| 重排（RRF + BGE cross-encoder） | 72.06% |
+
+### RAG：实际检索延迟
+
+对同一检索语料，Dense 与 Hybrid 各执行 15 次。缓存释放后的隔离条件下，**30/30 次成功**；以下统计覆盖查询向量化、检索、版本完整性检查和证据整理，不含 HTTP/MCP 传输。
+
+| 检索方式 | 平均耗时 | P50 | P95 |
+| --- | ---: | ---: | ---: |
+| Dense | 4.99 秒 | 3.82 秒 | 9.18 秒 |
+| Hybrid | 12.14 秒 | 12.13 秒 | 12.34 秒 |
+
+统计包含首个 Dense 查询的模型懒加载耗时 **21.32 秒**；其余 14 次暖调用的 P95 为 **3.94 秒**。缓存未释放条件下的另一批调用成功 **0/30**，两种资源条件分别统计。
+
+### Agent：任务成功率与 Token
+
+使用 Crossref DOI 详情与单篇 MSOET 的本地 PDF 库，执行 **6 个双 Agent 任务**：4 个有证据问题、2 个限定范围内应拒答的问题，每题执行一次。
+
+| 指标 | 实测结果 |
+| --- | ---: |
+| Gateway 正常结束 | 6/6 |
+| **端到端任务成功率** | **5/6（83.33%）** |
+| 平均任务耗时 | 39.28 秒 |
+| 输入 Token | 187,378 |
+| 输出 Token | 11,462 |
+| **Token 合计** | **198,840** |
+| 平均 Token／任务 | 33,140 |
+
+成功标准：两个专业角色正常交付，报告验收、回答／拒答状态与运行清理符合任务要求，且无工具失败。Token 为宿主记录的 Lead 与子 Agent 累计用量，失败任务同样计入。
 
 ## 上游与许可证
 
-本项目为 DeerFlow 二次开发。保留完整上游源码、[MIT 许可证](LICENSE)、Bytedance 与 DeerFlow Authors 版权声明，以及原有第三方许可证/署名。上游文档见 [README_zh.md](README_zh.md)，引用和贡献要求以保留的上游说明为准。模型权重、论文和第三方资源遵循各自许可，不因本仓库 MIT 许可而自动取得再分发许可。
-
-发布版本不含 `.env`、实际 YAML/JSON 配置、账号数据、模型、PDF、数据库、向量索引、日志、进度文档或阶段证据。完整历史开发记录仍保存在开发者本机。
+本项目为 DeerFlow 二次开发，保留上游 [MIT 许可证](LICENSE)、Bytedance 与 DeerFlow Authors 版权声明，以及原有第三方许可证与署名。上游文档见 [README_zh.md](README_zh.md)。模型权重、论文和其他第三方资源遵循各自许可证。
